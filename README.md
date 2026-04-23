@@ -11,11 +11,8 @@ A high-performance, locally-hosted dashboard to manage your organization's SaaS 
 
 ## 📸 Overview
 
-> [!TIP]
-> This project has been migrated from a Firebase architecture to a **100% local PostgreSQL backend**, ensuring total data privacy and low-latency performance.
-
 <div align="center">
-  <img src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" alt="Dashboard Banner" width="100%">
+  <img src="banner.png" alt="SaaS Tracker Banner" width="100%">
 </div>
 
 ---
