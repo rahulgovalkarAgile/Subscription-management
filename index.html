@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Employee SaaS Subscription Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #334155;
+    --text-heading: #0f172a;
+    --text-muted: #64748b;
+    --active-bg: #E1F5EE; --active-text: #085041;
+    --warn-bg: #FAEEDA; --warn-text: #633806;
+    --danger-bg: #FCEBEB; --danger-text: #791F1F;
+    --tag-bg: #EEEDFE; --tag-text: #3C3489;
+    --primary: #534AB7;
+  }
+  body {
+    font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 0;
+    line-height: 1.5;
+  }
+  .container { max-width: 1024px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+  h2 { color: var(--text-heading); font-size: 24px; margin: 0; font-weight: 500; }
+  h3 { color: var(--text-heading); font-size: 16px; margin: 0 0 16px 0; font-weight: 500; }
+  
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    padding: 1.25rem;
+    border-radius: 8px; /* Bento feel */
+  }
+  
+  /* Stats Bar */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+  }
+  @media(max-width: 768px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    padding: 1.25rem;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .stat-title { font-size: 12px; color: var(--text-muted); text-transform: lowercase; letter-spacing: 0.02em; font-weight: 400; margin-bottom: 0; }
+  .stat-val { font-size: 22px; font-weight: 600; margin-top: 4px; color: var(--text-heading); }
+  .text-danger { color: #dc2626 !important; } /* text-red-600 */
+  .text-warn { color: #ea580c !important; }  /* text-orange-600 */
+  .text-active { color: var(--active-text); }
+  .text-muted { color: var(--text-muted); }
+  .font-medium { font-weight: 500; }
+  .mt-0 { margin-top: 0; }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 24px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 8px 16px;
+    cursor: pointer;
+    font-weight: 400;
+    font-size: 13px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    white-space: nowrap;
+    margin-bottom: -1px;
+    transition: all 0.2s;
+  }
+  .tab-btn:hover { color: var(--text-heading); }
+  .tab-btn.active {
+    color: var(--text-heading);
+    border-bottom-color: var(--primary);
+    font-weight: 500;
+  }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Tables */
+  .table-wrapper { overflow-x: auto; margin: -1.25rem; padding: 1.25rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+  th, td { padding: 12px 8px; }
+  th { border-bottom: 1px solid #f1f5f9; color: var(--text-muted); font-weight: 500; }
+  td { border-bottom: 0.5px solid #f1f5f9; color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+
+  /* Badges */
+  .badge {
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .badge.active { background: var(--active-bg); color: var(--active-text); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .badge.danger { background: var(--danger-bg); color: var(--danger-text); }
+  .badge.tag { background: var(--tag-bg); color: var(--tag-text); cursor: help; }
+
+  /* Form Elements */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media(max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+  .form-group { margin-bottom: 16px; }
+  label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); text-transform: lowercase; }
+  input, select, textarea {
+    width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: 6px; box-sizing: border-box; font-family: inherit; font-size: 13px; color: var(--text-heading); outline: none; background: var(--surface);
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+  .btn {
+    padding: 8px 16px; background: transparent; border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+    color: var(--text-heading); transition: all 0.2s;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--primary); color: white; border-color: var(--primary); }
+  .btn-primary:hover { opacity: 0.9; background: var(--primary); }
+  .btn-sm { padding: 4px 10px; font-size: 11px; border-radius: 4px; } /* Rounded small buttons */
+  .btn-danger { color: #dc2626; border-color: #fecaca; }
+  .btn-danger:hover { background: #fef2f2; border-color: #fca5a5; }
+
+  /* Tooltip */
+  .tooltip-wrap { position: relative; display: inline-block; cursor: help; }
+  .tooltip-content {
+    display: none; position: absolute; z-index: 10; bottom: 120%; left: 50%;
+    transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border);
+    padding: 12px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    min-width: 200px; max-height: 200px; overflow-y: auto; text-align: left;
+  }
+  .tooltip-wrap:hover .tooltip-content { display: block; }
+  .tooltip-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12px; }
+  .tooltip-row:last-child { margin-bottom: 0; }
+
+  /* Utility */
+  .flex { display: flex; }
+  .items-center { align-items: center; }
+  .justify-between { justify-content: space-between; }
+  .gap-2 { gap: 8px; }
+  .gap-4 { gap: 16px; }
+  .mt-4 { margin-top: 16px; }
+  .mb-4 { margin-bottom: 16px; }
+  .w-full { width: 100%; }
+  .text-red { color: #dc2626 !important; }
+  .filters { display: flex; gap: 12px; margin-bottom: 16px; }
+  
+  /* Charts */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+  @media(max-width: 768px) { .charts-grid { grid-template-columns: 1fr; } }
+  .chart-container { position: relative; height: 300px; width: 100%; }
+  
+  /* Alerts List */
+  .alert-row { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid var(--border); }
+  .alert-row:last-child { border-bottom: none; }
+  .alert-days { font-size: 20px; font-weight: 600; min-width: 60px; text-align: center; border-radius: 6px; padding: 6px; }
+  .alert-red { background: var(--danger-bg); color: var(--danger-text); }
+  .alert-amber { background: var(--warn-bg); color: var(--warn-text); }
+  .alert-green { background: var(--active-bg); color: var(--active-text); }
+  .email-preview { font-family: monospace; font-size: 13px; background: var(--bg); padding: 16px; border-radius: 6px; border: 1px solid var(--border); white-space: pre-wrap; margin-top: 16px;}
+</style>
+</head>
+<body>
+
+<div id="loginScreen" style="display: flex; height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 16px;">
+  <h2 style="font-size: 24px;">SaaS Subscription Tracker</h2>
+  <div class="card" style="width: 350px;">
+    <h3 class="mt-0 font-medium" id="authTitle">Sign In</h3>
+    <form id="authForm" onsubmit="handleAuth(event)">
+      <div class="form-group" id="nameGroup" style="display: none;">
+        <label>Name</label>
+        <input type="text" id="authName">
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="authEmail" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="authPassword" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-full" id="authBtn">Sign In</button>
+      <div class="mt-4 text-muted" style="font-size: 12px; text-align: center;">
+        <span id="authToggleText">No account?</span> <a href="#" onclick="toggleAuthMode(event)" style="color: var(--primary); text-decoration: none;">Click here</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="container" id="appContainer" style="display: none;">
+  <div class="flex justify-between items-center mb-4">
+    <h2>SaaS Subscription Tracker</h2>
+    <div class="flex items-center gap-4">
+      <span id="userEmailDisplay" class="text-muted" style="font-size: 13px;"></span>
+      <button class="btn btn-sm" onclick="handleLogout()">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- Stats Bar -->
+  <div class="stats-grid" id="statsBar">
+    <!-- Populated by JS -->
+  </div>
+
+  <!-- Tabs Nav -->
+  <div class="tabs" id="tabsNav">
+    <button class="tab-btn active" data-target="tab-employees">Employees</button>
+    <button class="tab-btn" data-target="tab-catalog">Subscription Catalog</button>
+    <button class="tab-btn" data-target="tab-costs">Cost Breakdown</button>
+    <button class="tab-btn" data-target="tab-add">Add & Import</button>
+    <button class="tab-btn" data-target="tab-alerts">Renewal Alerts</button>
+  </div>
+
+  <!-- Employees Tab -->
+  <div id="tab-employees" class="tab-content active card">
+    <div class="filters">
+      <input type="text" id="empSearch" placeholder="Search name or email..." style="max-width: 250px;" oninput="renderEmployees()">
+      <select id="empDept" style="max-width: 200px;" onchange="renderEmployees()">
+        <option value="">All Departments</option>
+      </select>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>Department</th>
+            <th>Tools Assigned</th>
+            <th>Monthly Cost</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="empTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Subscription Catalog Tab -->
+  <div id="tab-catalog" class="tab-content card">
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Tool Name</th>
+            <th>Category</th>
+            <th>Billing Cycle</th>
+            <th>Cost/mo</th>
+            <th>End Date</th>
+            <th>Status</th>
+            <th>Users</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="subTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Costs Tab -->
+  <div id="tab-costs" class="tab-content">
+    <div class="charts-grid">
+      <div class="card">
+        <h3 class="mt-0 mb-4 font-medium">Monthly Cost by Department</h3>
+        <div class="chart-container"><canvas id="deptChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h3 class="mt-0 mb-4 font-medium">Monthly Cost by Category</h3>
+        <div class="chart-container"><canvas id="catChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="mt-0 mb-4 font-medium">Top 5 Tools by Monthly Spend</h3>
+      <div id="topToolsList"></div>
+    </div>
+  </div>
+
+  <!-- Add & Import Tab -->
+  <div id="tab-add" class="tab-content">
+    <div class="grid-2">
+      <!-- Add Subscription -->
+      <div class="card">
+        <h3 class="mt-0 font-medium">Add Subscription</h3>
+        <form id="formAddSub" onsubmit="handleAddSub(event)">
+          <div class="form-group">
+            <label>Tool Name</label>
+            <input type="text" id="subName" required>
+          </div>
+          <div class="form-group">
+            <label>Category</label>
+            <select id="subCat" required>
+              <option>Design</option><option>Dev</option><option>Productivity</option>
+              <option>Communication</option><option>Analytics</option><option>Security</option><option>Other</option>
+            </select>
+          </div>
+          <div class="grid-2" style="gap: 16px;">
+            <div class="form-group">
+              <label>Cost (₹)</label>
+              <input type="number" id="subCost" required min="0">
+            </div>
+            <div class="form-group">
+              <label>Total Seats Purchased</label>
+              <input type="number" id="subSeats" required min="1" value="1">
+            </div>
+          </div>
+          <div class="grid-2" style="gap: 16px; margin-top: 16px;">
+            <div class="form-group">
+              <label>Billing Cycle</label>
+              <select id="subBilling" required>
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="biannual">Bi-annual</option>
+                <option value="annual">Annual</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>End / Renewal Date</label>
+              <input type="date" id="subEnd" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full mt-4">Add Subscription</button>
+        </form>
+      </div>
+
+      <!-- Add Employee & Assign -->
+      <div style="display: flex; flex-direction: column; gap: 24px;">
+        <div class="card" style="margin-bottom: 0;">
+          <h3 class="mt-0 font-medium">Add Employee</h3>
+          <form id="formAddEmp" onsubmit="handleAddEmp(event)">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="empName" required>
+            </div>
+            <div class="grid-2" style="gap: 16px;">
+              <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="empEmail" required>
+              </div>
+              <div class="form-group">
+                <label>Department</label>
+                <input type="text" id="empDeptInput" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-full">Add Employee</button>
+          </form>
+        </div>
+
+        <div class="card" style="margin-bottom: 0;">
+          <h3 class="mt-0 font-medium">Assign Subscription</h3>
+          <form id="formAssign" onsubmit="handleAssign(event)">
+            <div class="grid-2" style="gap: 16px;">
+              <div class="form-group">
+                <label>Employee</label>
+                <select id="assignEmp" required></select>
+              </div>
+              <div class="form-group">
+                <label>Tool</label>
+                <select id="assignSub" required></select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-full">Assign</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Import & Export -->
+    <div class="grid-2 mt-4">
+      <div class="card">
+        <h3 class="mt-0 font-medium">Bulk Import Employees (CSV)</h3>
+        <p class="text-muted" style="font-size: 13px;">Format: Name, Department, Email (one per line)</p>
+        <textarea id="importCsv" rows="5" placeholder="John Doe, Dev, john@ex.com..."></textarea>
+        <button class="btn mt-4" onclick="handleImport()">Import Employees</button>
+        <div id="importMsg" style="margin-top: 8px; font-size: 13px; color: var(--active-text);"></div>
+      </div>
+      <div class="card">
+        <h3 class="mt-0 font-medium">Exports</h3>
+        <div class="flex" style="flex-direction: column; gap: 12px;">
+          <button class="btn" onclick="exportCSV('emp')">Download Employees CSV</button>
+          <button class="btn" onclick="exportCSV('sub')">Download Subscriptions CSV</button>
+          <button class="btn" onclick="exportCSV('join')">Download Assignments CSV</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts Tab -->
+  <div id="tab-alerts" class="tab-content">
+    <div class="grid-2">
+      <div class="card">
+        <h3 class="mt-0 font-medium">Upcoming Renewals (Next 60 Days)</h3>
+        <div id="alertsList"></div>
+      </div>
+      <div class="card">
+        <h3 class="mt-0 font-medium">Renewal Email Simulator</h3>
+        <div class="form-group">
+          <label>Select Tool</label>
+          <select id="emailSimSelect" onchange="generateEmailPreview()"></select>
+        </div>
+        <div class="email-preview" id="emailPreviewContent">Select a tool to preview email.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+// ---------- Local Auth & API Client ----------
+let currentUser = null;
+let appData = { emps: [], subs: [] };
+let isRegisterMode = false;
+
+// Token management
+const getToken = () => localStorage.getItem('saas_token');
+const setToken = (t) => localStorage.setItem('saas_token', t);
+const removeToken = () => localStorage.removeItem('saas_token');
+
+// Custom fetch wrapper that adds Authorization header
+async function apiFetch(endpoint, options = {}) {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`/api${endpoint}`, { ...options, headers });
+  if (res.status === 401 || res.status === 403) {
+    handleLogout();
+    throw new Error('Unauthorized');
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'API Error');
+  return data;
+}
+
+// Check session on load
+window.addEventListener('DOMContentLoaded', async () => {
+  const token = getToken();
+  if (token) {
+    try {
+      currentUser = await apiFetch('/auth/me');
+      showApp();
+    } catch(e) {
+      showLogin();
+    }
+  } else {
+    showLogin();
+  }
+});
+
+function showApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appContainer').style.display = 'flex';
+  document.getElementById('userEmailDisplay').textContent = currentUser.email;
+  initData();
+}
+
+function showLogin() {
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('appContainer').style.display = 'none';
+}
+
+window.toggleAuthMode = (e) => {
+  e.preventDefault();
+  isRegisterMode = !isRegisterMode;
+  document.getElementById('nameGroup').style.display = isRegisterMode ? 'block' : 'none';
+  document.getElementById('authName').required = isRegisterMode;
+  document.getElementById('authTitle').textContent = isRegisterMode ? 'Register' : 'Sign In';
+  document.getElementById('authBtn').textContent = isRegisterMode ? 'Register' : 'Sign In';
+  document.getElementById('authToggleText').textContent = isRegisterMode ? 'Already have an account?' : 'No account?';
+}
+
+window.handleAuth = async (e) => {
+  e.preventDefault();
+  const email = document.getElementById('authEmail').value;
+  const password = document.getElementById('authPassword').value;
+  const name = document.getElementById('authName').value;
+
+  const endpoint = isRegisterMode ? '/auth/register' : '/auth/login';
+  const body = isRegisterMode ? { email, password, name } : { email, password };
+
+  try {
+    const data = await apiFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+    setToken(data.token);
+    currentUser = data.user;
+    e.target.reset();
+    showApp();
+  } catch(err) {
+    alert(err.message);
+  }
+}
+
+window.handleLogout = () => {
+  removeToken();
+  currentUser = null;
+  appData = { emps: [], subs: [] };
+  showLogin();
+};
+
+async function initData() {
+  try {
+    const data = await apiFetch('/dashboard');
+    appData = data;
+    renderAll();
+  } catch(err) {
+    console.error('Failed to load data:', err);
+  }
+}
+
+// Since toMonthly, exportCSV etc are function declarations, they are hoisted and we can attach them to window:
+window.exportCSV = exportCSV;
+window.renderEmployees = renderEmployees;
+window.generateEmailPreview = generateEmailPreview;
+
+// ---------- Pure Functions ----------
+function toMonthly(cost, billing) {
+  const c = Number(cost) || 0;
+  if(billing === 'monthly') return c;
+  if(billing === 'quarterly') return c / 3;
+  if(billing === 'biannual') return c / 6;
+  if(billing === 'annual') return c / 12;
+  return c;
+}
+
+function daysUntil(dateStr) {
+  if(!dateStr) return 999;
+  return Math.floor((new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24));
+}
+
+function getStatus(end) {
+  const d = daysUntil(end);
+  if(d < 0) return { label: 'Expired', class: 'danger', isExp: true };
+  if(d <= 30) return { label: 'Expiring Soon', class: 'warn', isExp: false };
+  return { label: 'Active', class: 'active', isExp: false };
+}
+
+function fmtINR(num) {
+  return new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits: 0 }).format(num);
+}
+
+// ---------- Rendering ----------
+function renderAll() {
+  renderStats();
+  renderEmployees();
+  renderCatalog();
+  renderForms();
+  renderAlerts();
+  if(document.getElementById('tab-costs').classList.contains('active')) renderCharts();
+}
+
+// - Stats
+function renderStats() {
+  let totLic = 0, totMoSpend = 0, expSoonCount = 0, expCount = 0;
+  
+  appData.emps.forEach(e => {
+    totLic += e.subs.length;
+    e.subs.forEach(sId => {
+      const sub = appData.subs.find(s => s.id === sId);
+      if(sub && !getStatus(sub.end).isExp) {
+        totMoSpend += toMonthly(sub.cost, sub.billing);
+      }
+    });
+  });
+
+  appData.subs.forEach(sub => {
+    const s = getStatus(sub.end);
+    if(s.isExp) expCount++;
+    else if(s.label === 'Expiring Soon') expSoonCount++;
+  });
+
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat-card"><div class="stat-title">Total Employees</div><div class="stat-val">${appData.emps.length}</div></div>
+    <div class="stat-card"><div class="stat-title">Total Licenses</div><div class="stat-val">${totLic}</div></div>
+    <div class="stat-card"><div class="stat-title">Total Monthly Spend (Active)</div><div class="stat-val">${fmtINR(totMoSpend)}</div></div>
+    <div class="stat-card"><div class="stat-title">Expiring ≤ 30 days</div><div class="stat-val text-warn">${expSoonCount}</div></div>
+    <div class="stat-card"><div class="stat-title">Expired</div><div class="stat-val text-danger">${expCount}</div></div>
+  `;
+}
+
+// - Employees
+function renderEmployees() {
+  const qObj = document.getElementById('empSearch');
+  const dObj = document.getElementById('empDept');
+  const q = qObj ? qObj.value.toLowerCase() : '';
+  const dFilter = dObj ? dObj.value : '';
+
+  // Update dept dropdown options
+  if(dObj && dObj.options.length <= 1) {
+    const depts = [...new Set(appData.emps.map(e => e.department))].filter(Boolean);
+    depts.forEach(d => {
+      if(!Array.from(dObj.options).find(o => o.value===d)) {
+        const opt = document.createElement('option');
+        opt.value = opt.textContent = d;
+        dObj.appendChild(opt);
+      }
+    });
+  }
+
+  const tbody = document.getElementById('empTableBody');
+  tbody.innerHTML = '';
+
+  const filtered = appData.emps.filter(e => {
+    const mQ = !q || e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q);
+    const mD = !dFilter || e.department === dFilter;
+    return mQ && mD;
+  });
+
+  filtered.forEach(e => {
+    let moCost = 0;
+    let expTools = 0;
+    const ttRows = [];
+    
+    e.subs.forEach(sId => {
+      const sub = appData.subs.find(s => s.id === sId);
+      if(!sub) return;
+      const stat = getStatus(sub.end);
+      if(!stat.isExp) moCost += toMonthly(sub.cost, sub.billing);
+      else expTools++;
+      
+      ttRows.push(`<div class="tooltip-row">
+        <span class="${stat.isExp?'text-red':''}">${sub.name}</span>
+        <span class="badge ${stat.class}">${stat.label}</span>
+      </div>`);
+    });
+
+      const tags = e.subs.map(sId => {
+        const sub = appData.subs.find(s => s.id === sId);
+        if(!sub) return '';
+        const stat = getStatus(sub.end);
+        return `<span class="badge tag" style="margin:2px 2px 2px 0; display:inline-flex; align-items:center; gap:6px">
+          <span class="${stat.isExp?'text-red':''}">${sub.name}</span>
+          <button onclick="unassignSub('${e.id}', '${sub.id}')" title="Remove Tool" style="background:none; border:none; cursor:pointer; color:#94a3b8; padding:0; line-height:1; font-size:14px;">&times;</button>
+        </span>`;
+      }).join('');
+
+      let toolLbl = `${e.subs.length} tool${e.subs.length!==1?'s':''}`;
+      if(expTools > 0) toolLbl += ` <span class="text-red">(${expTools} expired)</span>`;
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><div><strong>${e.name}</strong></div><div class="text-muted" style="font-size:12px">${e.email}</div></td>
+        <td>${e.department}</td>
+        <td>
+          <div style="display:flex; flex-wrap:wrap; max-width:250px;">
+            ${e.subs.length ? tags : '<span class="text-muted" style="font-size:13px">None</span>'}
+          </div>
+        </td>
+        <td>${fmtINR(moCost)}</td>
+        <td><button class="btn btn-sm" onclick="removeEmp('${e.id}')">Delete Employee</button></td>
+      `;
+      tbody.appendChild(tr);
+  });
+}
+
+// - Catalog
+function renderCatalog() {
+  const tbody = document.getElementById('subTableBody');
+  tbody.innerHTML = '';
+
+  appData.subs.forEach(sub => {
+    const stat = getStatus(sub.end);
+    let assignedCount = 0;
+    const userRows = [];
+
+    appData.emps.forEach(e => {
+      if(e.subs.includes(sub.id)) {
+        assignedCount++;
+        userRows.push(`<div class="tooltip-row"><span>${e.name}</span> <span class="text-muted">${e.department}</span></div>`);
+      }
+    });
+
+    let userLbl = `${assignedCount} user${assignedCount!==1?'s':''}`;
+    let totalSeats = sub.totalSeats || assignedCount; // fallback
+    let freeSeats = Math.max(0, totalSeats - assignedCount);
+    let freeSeatBadge = freeSeats > 0 ? `<span class="badge tag" style="margin-left:4px; border:1px solid #1D9E75; color:#1D9E75; background:#eafff5">${freeSeats} free seat${freeSeats>1?'s':''}</span>` : '';
+
+    const moCost = toMonthly(sub.cost, sub.billing);
+    
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="${stat.isExp ? 'text-red font-medium' : 'font-medium'}">${sub.name}</td>
+      <td>${sub.category}</td>
+      <td style="text-transform:capitalize">${sub.billing}</td>
+      <td>${fmtINR(moCost)}</td>
+      <td>${sub.end}</td>
+      <td><span class="badge ${stat.class}">${stat.label}</span></td>
+      <td>
+        <div class="tooltip-wrap">
+          <span style="font-size:13px; border-bottom:1px dashed #ccc">${userLbl}</span>
+          ${freeSeatBadge}
+          ${assignedCount ? `<div class="tooltip-content">${userRows.join('')}</div>` : ''}
+        </div>
+      </td>
+      <td><button class="btn btn-sm btn-danger" onclick="removeSub(${sub.id})">Delete</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// - Forms
+function renderForms() {
+  const empSel = document.getElementById('assignEmp');
+  const subSel = document.getElementById('assignSub');
+  const simSel = document.getElementById('emailSimSelect');
+
+  if(empSel) {
+    empSel.innerHTML = appData.emps.map(e => `<option value="${e.id}">${e.name} (${e.email})</option>`).join('');
+  }
+  if(subSel) {
+    subSel.innerHTML = appData.subs.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  }
+  if(simSel) {
+    simSel.innerHTML = '<option value="">Select a tool...</option>' + 
+      appData.subs.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    generateEmailPreview();
+  }
+}
+
+// - Alerts
+function renderAlerts() {
+  const container = document.getElementById('alertsList');
+  if(!container) return;
+  container.innerHTML = '';
+
+  const upcoming = appData.subs
+    .map(s => ({ ...s, d: daysUntil(s.end) }))
+    .filter(s => s.d >= 0 && s.d <= 60)
+    .sort((a,b) => a.d - b.d);
+
+  if(!upcoming.length) {
+    container.innerHTML = '<p class="text-muted">No upcoming renewals in the next 60 days.</p>';
+    return;
+  }
+
+  upcoming.forEach(s => {
+    let c = 'alert-green';
+    if(s.d <= 7) c = 'alert-red';
+    else if(s.d <= 30) c = 'alert-amber';
+
+    const users = appData.emps.filter(e => e.subs.includes(s.id)).map(e=>e.name).join(', ') || 'None';
+
+    container.innerHTML += `
+      <div class="alert-row">
+        <div>
+          <div style="font-weight:600; font-size:15px">${s.name} <span class="badge bg-slate-100 text-muted" style="background:#eee">${s.category}</span></div>
+          <div style="font-size:13px; color:var(--text-muted); margin-top:4px">Renews: ${s.end} | ${fmtINR(toMonthly(s.cost, s.billing))}/mo | Users: ${users}</div>
+        </div>
+        <div class="alert-days ${c}">${s.d}<div style="font-size:10px; font-weight:normal">Days</div></div>
+      </div>
+    `;
+  });
+}
+
+function generateEmailPreview() {
+  const sel = document.getElementById('emailSimSelect');
+  const el = document.getElementById('emailPreviewContent');
+  if(!sel || !el) return;
+  
+  const sId = String(sel.value);
+  if(!sId) { el.textContent = 'Select a tool to preview email.'; return; }
+
+  const sub = appData.subs.find(s => String(s.id) === sId);
+  const users = appData.emps.filter(e => e.subs.includes(sId));
+  
+  if(!sub) return;
+
+  const userLines = users.map(u => `- ${u.name} (${u.email})`).join('\n');
+
+  el.textContent = `To: admin@company.com
+Subject: Action Required: ${sub.name} subscription renewing soon
+
+Hello Admin,
+
+This is a reminder that the subscription for ${sub.name} (${sub.category}) is scheduled to renew on ${sub.end}.
+
+Subscription Details:
+- Billing Cycle: ${sub.billing}
+- Cost: ${fmtINR(sub.cost)}
+
+Assigned Users (${users.length}):
+${userLines || 'None'}
+
+Please review if all assigned seats are still required before the renewal date.
+
+Regards,
+SaaS Tracker Bot`;
+}
+
+// - Charts
+let charts = {};
+const chartColors = ["#534AB7","#1D9E75","#D85A30","#D4537E","#378ADD","#639922","#BA7517"];
+
+function renderCharts() {
+  if(!window.Chart) return setTimeout(renderCharts, 100);
+
+  const deptCosts = {};
+  const catCosts = {};
+  const topTools = []; // [{name, cost}]
+
+  appData.emps.forEach(e => {
+    e.subs.forEach(sId => {
+      const sub = appData.subs.find(s => s.id === sId);
+      if(sub && !getStatus(sub.end).isExp) {
+        const mc = toMonthly(sub.cost, sub.billing);
+        
+        deptCosts[e.department] = (deptCosts[e.department]||0) + mc;
+        catCosts[sub.category] = (catCosts[sub.category]||0) + mc;
+        
+        let t = topTools.find(x => x.id === sub.id);
+        if(!t) {
+          t = { id: sub.id, name: sub.name, cost: 0 };
+          topTools.push(t);
+        }
+        t.cost += mc;
+      }
+    });
+  });
+
+  topTools.sort((a,b) => b.cost - a.cost);
+  const top5 = topTools.slice(0,5);
+
+  const renderChart = (ctxId, dataObj, lbl) => {
+    const ctx = document.getElementById(ctxId);
+    if(!ctx) return;
+    if(charts[ctxId]) charts[ctxId].destroy();
+    
+    const labels = Object.keys(dataObj);
+    const data = Object.values(dataObj);
+
+    charts[ctxId] = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: lbl,
+          data,
+          backgroundColor: chartColors.slice(0, labels.length)
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  };
+
+  renderChart('deptChart', deptCosts, 'Monthly Cost');
+  renderChart('catChart', catCosts, 'Monthly Cost');
+
+  const ttContainer = document.getElementById('topToolsList');
+  if(ttContainer) {
+    if(!top5.length) ttContainer.innerHTML = '<p class="text-muted">No active tool spend.</p>';
+    else {
+      const maxC = top5[0].cost;
+      ttContainer.innerHTML = top5.map(t => {
+        const pct = Math.max(5, Math.round((t.cost / maxC) * 100));
+        return `
+          <div style="margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;">
+              <span><strong>${t.name}</strong></span>
+              <span class="text-muted">${fmtINR(t.cost)}/mo</span>
+            </div>
+            <div style="width:100%; background:var(--bg); border-radius:4px; height:8px; overflow:hidden;">
+              <div style="width:${pct}%; background:var(--primary); height:100%;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+}
+
+// ---------- Actions ----------
+window.removeEmp = async function(id) {
+  try {
+    await apiFetch(`/employees/${id}`, { method: 'DELETE' });
+    await initData();
+  } catch (err) { alert(err.message); }
+}
+
+window.removeSub = async function(id) {
+  try {
+    await apiFetch(`/subscriptions/${id}`, { method: 'DELETE' });
+    await initData();
+  } catch (err) { alert(err.message); }
+}
+
+window.unassignSub = async function(eId, sId) {
+  try {
+    await apiFetch('/unassign', {
+      method: 'POST',
+      body: JSON.stringify({ employeeId: eId, subscriptionId: sId })
+    });
+    await initData();
+  } catch(err) { alert(err.message); }
+}
+
+window.handleAddSub = async function(e) {
+  e.preventDefault();
+  const newSub = {
+    name: document.getElementById('subName').value.trim(),
+    category: document.getElementById('subCat').value,
+    cost: Number(document.getElementById('subCost').value),
+    totalSeats: Number(document.getElementById('subSeats').value) || 1,
+    billing: document.getElementById('subBilling').value,
+    end: document.getElementById('subEnd').value
+  };
+  try {
+    await apiFetch('/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(newSub)
+    });
+    e.target.reset();
+    await initData();
+    alert('Subscription added.');
+  } catch(err) { alert(err.message); }
+}
+
+window.handleAddEmp = async function(e) {
+  e.preventDefault();
+  const newEmp = {
+    name: document.getElementById('empName').value.trim(),
+    email: document.getElementById('empEmail').value.trim(),
+    department: document.getElementById('empDeptInput').value.trim()
+  };
+  try {
+    await apiFetch('/employees', {
+      method: 'POST',
+      body: JSON.stringify(newEmp)
+    });
+    e.target.reset();
+    await initData();
+    alert('Employee added.');
+  } catch (err) { alert(err.message); }
+}
+
+window.handleAssign = async function(e) {
+  e.preventDefault();
+  const employeeId = document.getElementById('assignEmp').value;
+  const subscriptionId = document.getElementById('assignSub').value;
+  
+  try {
+    await apiFetch('/assign', {
+      method: 'POST',
+      body: JSON.stringify({ employeeId, subscriptionId })
+    });
+    await initData();
+    alert('Assigned successfully.');
+  } catch(err) { alert(err.message); }
+}
+
+window.handleImport = async function() {
+  const txt = document.getElementById('importCsv').value.trim();
+  const msgEl = document.getElementById('importMsg');
+  if(!txt) { msgEl.textContent = 'Please enter CSV data.'; return; }
+
+  const lines = txt.split('\n');
+  const payload = [];
+  let skipped = 0;
+  
+  lines.forEach(line => {
+    const parts = line.split(',').map(s=>s.trim());
+    if(parts.length >= 3 && parts[0] && parts[2]) {
+      payload.push({ name: parts[0], department: parts[1], email: parts[2] });
+    } else {
+      skipped++;
+    }
+  });
+
+  if (payload.length === 0) {
+    msgEl.textContent = `No valid data found. ${skipped} skipped.`;
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/employees/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    document.getElementById('importCsv').value = '';
+    await initData();
+    msgEl.textContent = `Imported ${res.count} employees (${skipped} skipped).`;
+  } catch(err) { alert(err.message); }
+}
+
+// - CSV Export
+function escCsv(str) {
+  const s = String(str);
+  if(s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function triggerDownload(csvStr, name) {
+  const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.setAttribute('download', name);
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function exportCSV(type) {
+  let rows = [];
+  if(type === 'emp') {
+    rows.push(['Name', 'Dept', 'Email', 'Tools Assigned', 'Monthly Cost']);
+    appData.emps.forEach(e => {
+      let mc = 0;
+      e.subs.forEach(sId => {
+        const sub = appData.subs.find(x=>x.id===sId);
+        if(sub && !getStatus(sub.end).isExp) mc += toMonthly(sub.cost, sub.billing);
+      });
+      rows.push([e.name, e.department, e.email, e.subs.length, Math.round(mc)]);
+    });
+  } else if (type === 'sub') {
+    rows.push(['Tool', 'Category', 'Billing', 'Cost', 'End Date', 'Status', 'Users']);
+    appData.subs.forEach(sub => {
+      let uCount = appData.emps.filter(e=>e.subs.includes(sub.id)).length;
+      rows.push([sub.name, sub.category, sub.billing, sub.cost, sub.end, getStatus(sub.end).label, uCount]);
+    });
+  } else if (type === 'join') {
+    rows.push(['Employee', 'Dept', 'Tool', 'Category', 'Billing', 'Cost/mo', 'End Date', 'Status']);
+    appData.emps.forEach(e => {
+      e.subs.forEach(sId => {
+        const sub = appData.subs.find(x=>x.id===sId);
+        if(!sub) return;
+        rows.push([e.name, e.department, sub.name, sub.category, sub.billing, Math.round(toMonthly(sub.cost, sub.billing)), sub.end, getStatus(sub.end).label]);
+      });
+    });
+  }
+  
+  const csvStr = rows.map(r => r.map(escCsv).join(',')).join('\n');
+  triggerDownload(csvStr, `${type}_export.csv`);
+}
+
+// ---------- Tab Logic ----------
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    
+    e.target.classList.add('active');
+    const targetId = e.target.getAttribute('data-target');
+    document.getElementById(targetId).classList.add('active');
+
+    if(targetId === 'tab-costs') renderCharts();
+  });
+});
+
+
+</script>
+</body>
+</html>
