@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Employee SaaS Subscription Tracker</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root {
     --bg: #f8fafc;
@@ -143,13 +144,17 @@
   /* Tooltip */
   .tooltip-wrap { position: relative; display: inline-block; cursor: help; }
   .tooltip-content {
-    display: none; position: absolute; z-index: 10; bottom: 120%; left: 50%;
-    transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border);
-    padding: 12px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    min-width: 200px; max-height: 200px; overflow-y: auto; text-align: left;
+    display: none; position: absolute; z-index: 1000; bottom: 125%; left: 50%;
+    transform: translateX(-50%); background: #ffffff; border: 1px solid #e2e8f0;
+    padding: 12px; border-radius: 8px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+    width: 220px; max-height: 90px; overflow-y: auto; text-align: left;
+    scrollbar-width: thin;
   }
+  .tooltip-content::-webkit-scrollbar { width: 4px; }
+  .tooltip-content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
   .tooltip-wrap:hover .tooltip-content { display: block; }
-  .tooltip-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12px; }
+  .tooltip-header { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #f1f5f9; }
+  .tooltip-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; line-height: 1.2; }
   .tooltip-row:last-child { margin-bottom: 0; }
 
   /* Utility */
@@ -384,15 +389,22 @@
     <!-- Import & Export -->
     <div class="grid-2 mt-4">
       <div class="card">
-        <h3 class="mt-0 font-medium">Bulk Import Employees (CSV)</h3>
-        <p class="text-muted" style="font-size: 13px;">Format: Name, Department, Email (one per line)</p>
-        <textarea id="importCsv" rows="5" placeholder="John Doe, Dev, john@ex.com..."></textarea>
-        <button class="btn mt-4" onclick="handleImport()">Import Employees</button>
-        <div id="importMsg" style="margin-top: 8px; font-size: 13px; color: var(--active-text);"></div>
+        <h3 class="mt-0 font-medium">Bulk Import Employees (Excel/CSV)</h3>
+        <p class="text-muted" style="font-size: 13px; margin-bottom: 12px;">
+          Select an Excel or CSV file. First 3 columns should be: <strong>Name, Department, Email</strong>.
+          <br><a href="#" onclick="downloadImportTemplate(); return false;" style="color: var(--primary); font-weight: 600; text-decoration: underline; display: inline-block; margin-top: 4px;">Download Excel Template</a>
+        </p>
+        <div style="border: 2px dashed var(--border); padding: 20px; border-radius: 8px; text-align: center; background: var(--bg);">
+          <input type="file" id="importExcelFile" accept=".xlsx, .xls, .csv" style="font-size: 13px; width: 100%;">
+        </div>
+        <button class="btn btn-primary mt-4 w-full" onclick="handleExcelImport()">Process & Import File</button>
+        <div id="importMsg" style="margin-top: 12px; font-size: 13px; font-weight: 500; color: var(--primary);"></div>
       </div>
       <div class="card">
         <h3 class="mt-0 font-medium">Exports</h3>
         <div class="flex" style="flex-direction: column; gap: 12px;">
+          <button class="btn btn-primary" onclick="exportMasterExcel()" style="margin-bottom: 8px; font-weight: 600;">Download Master Excel Export (Multi-Sheet)</button>
+          <div style="border-top: 1px solid var(--border); margin: 4px 0;"></div>
           <button class="btn" onclick="exportCSV('emp')">Download Employees CSV</button>
           <button class="btn" onclick="exportCSV('sub')">Download Subscriptions CSV</button>
           <button class="btn" onclick="exportCSV('join')">Download Assignments CSV</button>
@@ -530,6 +542,8 @@ async function initData() {
 
 // Since toMonthly, exportCSV etc are function declarations, they are hoisted and we can attach them to window:
 window.exportCSV = exportCSV;
+window.exportMasterExcel = exportMasterExcel;
+window.downloadImportTemplate = downloadImportTemplate;
 window.renderEmployees = renderEmployees;
 window.generateEmailPreview = generateEmailPreview;
 
@@ -645,7 +659,7 @@ function renderEmployees() {
     });
 
       const tags = e.subs.map(sId => {
-        const sub = appData.subs.find(s => s.id === sId);
+      const sub = appData.subs.find(s => String(s.id) === String(sId));
         if(!sub) return '';
         const stat = getStatus(sub.end);
         return `<span class="badge tag" style="margin:2px 2px 2px 0; display:inline-flex; align-items:center; gap:6px">
@@ -684,7 +698,8 @@ function renderCatalog() {
     const userRows = [];
 
     appData.emps.forEach(e => {
-      if(e.subs.includes(sub.id)) {
+      const sId = String(sub.id);
+      if (e.subs.some(id => String(id) === sId)) {
         assignedCount++;
         userRows.push(`<div class="tooltip-row"><span>${e.name}</span> <span class="text-muted">${e.department}</span></div>`);
       }
@@ -709,7 +724,7 @@ function renderCatalog() {
         <div class="tooltip-wrap">
           <span style="font-size:13px; border-bottom:1px dashed #ccc">${userLbl}</span>
           ${freeSeatBadge}
-          ${assignedCount ? `<div class="tooltip-content">${userRows.join('')}</div>` : ''}
+          ${assignedCount ? `<div class="tooltip-content"><div class="tooltip-header">Assigned Users</div>${userRows.join('')}</div>` : ''}
         </div>
       </td>
       <td><button class="btn btn-sm btn-danger" onclick="removeSub(${sub.id})">Delete</button></td>
@@ -758,7 +773,8 @@ function renderAlerts() {
     if(s.d <= 7) c = 'alert-red';
     else if(s.d <= 30) c = 'alert-amber';
 
-    const users = appData.emps.filter(e => e.subs.includes(s.id)).map(e=>e.name).join(', ') || 'None';
+    const sId = String(s.id);
+    const users = appData.emps.filter(e => e.subs.some(id => String(id) === sId)).map(e=>e.name).join(', ') || 'None';
 
     container.innerHTML += `
       <div class="alert-row">
@@ -781,7 +797,7 @@ function generateEmailPreview() {
   if(!sId) { el.textContent = 'Select a tool to preview email.'; return; }
 
   const sub = appData.subs.find(s => String(s.id) === sId);
-  const users = appData.emps.filter(e => e.subs.includes(sId));
+  const users = appData.emps.filter(e => e.subs.some(id => String(id) === sId));
   
   if(!sub) return;
 
@@ -819,15 +835,16 @@ function renderCharts() {
   const topTools = []; // [{name, cost}]
 
   appData.emps.forEach(e => {
-    e.subs.forEach(sId => {
-      const sub = appData.subs.find(s => s.id === sId);
+    e.subs.forEach(sid => {
+      const sId = String(sid);
+      const sub = appData.subs.find(s => String(s.id) === sId);
       if(sub && !getStatus(sub.end).isExp) {
         const mc = toMonthly(sub.cost, sub.billing);
         
         deptCosts[e.department] = (deptCosts[e.department]||0) + mc;
         catCosts[sub.category] = (catCosts[sub.category]||0) + mc;
         
-        let t = topTools.find(x => x.id === sub.id);
+        let t = topTools.find(x => String(x.id) === String(sub.id));
         if(!t) {
           t = { id: sub.id, name: sub.name, cost: 0 };
           topTools.push(t);
@@ -971,39 +988,68 @@ window.handleAssign = async function(e) {
   } catch(err) { alert(err.message); }
 }
 
-window.handleImport = async function() {
-  const txt = document.getElementById('importCsv').value.trim();
+async function handleExcelImport() {
+  const fileInput = document.getElementById('importExcelFile');
   const msgEl = document.getElementById('importMsg');
-  if(!txt) { msgEl.textContent = 'Please enter CSV data.'; return; }
-
-  const lines = txt.split('\n');
-  const payload = [];
-  let skipped = 0;
   
-  lines.forEach(line => {
-    const parts = line.split(',').map(s=>s.trim());
-    if(parts.length >= 3 && parts[0] && parts[2]) {
-      payload.push({ name: parts[0], department: parts[1], email: parts[2] });
-    } else {
-      skipped++;
-    }
-  });
-
-  if (payload.length === 0) {
-    msgEl.textContent = `No valid data found. ${skipped} skipped.`;
+  if (!fileInput.files || fileInput.files.length === 0) {
+    msgEl.textContent = 'Please select a file first.';
     return;
   }
 
-  try {
-    const res = await apiFetch('/employees/bulk', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-    document.getElementById('importCsv').value = '';
-    await initData();
-    msgEl.textContent = `Imported ${res.count} employees (${skipped} skipped).`;
-  } catch(err) { alert(err.message); }
+  const file = fileInput.files[0];
+  msgEl.textContent = 'Processing file...';
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+      const payload = [];
+      let skipped = 0;
+
+      // Skip header row if it looks like one
+      const startIndex = (json.length > 0 && String(json[0][0]).toLowerCase().includes('name')) ? 1 : 0;
+
+      for (let i = startIndex; i < json.length; i++) {
+        const row = json[i];
+        if (row && row.length >= 3 && row[0] && row[2]) {
+          payload.push({
+            name: String(row[0]).trim(),
+            department: String(row[1] || 'Other').trim(),
+            email: String(row[2]).trim()
+          });
+        } else if (row && row.length > 0) {
+          skipped++;
+        }
+      }
+
+      if (payload.length === 0) {
+        msgEl.textContent = 'No valid data found in file. Ensure columns are Name, Dept, Email.';
+        return;
+      }
+
+      const res = await apiFetch('/employees/bulk', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      fileInput.value = '';
+      await initData();
+      msgEl.style.color = 'var(--active-text)';
+      msgEl.textContent = `Successfully imported ${res.count} employees! (${skipped} rows skipped)`;
+    } catch (err) {
+      console.error('Import Error:', err);
+      msgEl.style.color = 'var(--danger-text)';
+      msgEl.textContent = 'Error: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
 }
+window.handleExcelImport = handleExcelImport;
 
 // - CSV Export
 function escCsv(str) {
@@ -1056,6 +1102,85 @@ function exportCSV(type) {
   
   const csvStr = rows.map(r => r.map(escCsv).join(',')).join('\n');
   triggerDownload(csvStr, `${type}_export.csv`);
+}
+
+function exportMasterExcel() {
+  try {
+    if (typeof XLSX === 'undefined') {
+      alert('Excel export library is still loading or blocked. Please wait 5 seconds and try again, or check your internet connection.');
+      return;
+    }
+
+    // Sheet 1: Assignments
+    const assignData = [['Employee Name', 'Department', 'Email', 'Tool Name', 'Category', 'Billing', 'Cost/mo', 'End Date', 'Status']];
+    appData.emps.forEach(e => {
+      if (!e.subs || e.subs.length === 0) {
+        assignData.push([e.name, e.department, e.email, 'NONE', '-', '-', 0, '-', '-']);
+      } else {
+        e.subs.forEach(sId => {
+          const sub = appData.subs.find(x=>String(x.id)===String(sId));
+          if(!sub) return;
+          assignData.push([e.name, e.department, e.email, sub.name, sub.category, sub.billing, Math.round(toMonthly(sub.cost, sub.billing)), sub.end, getStatus(sub.end).label]);
+        });
+      }
+    });
+
+    // Sheet 2: Employees
+    const empData = [['Name', 'Dept', 'Email', 'Active Tools', 'Monthly Spend']];
+    appData.emps.forEach(e => {
+      let mc = 0;
+      if (e.subs) {
+        e.subs.forEach(sId => {
+          const sub = appData.subs.find(x=>String(x.id)===String(sId));
+          if(sub && !getStatus(sub.end).isExp) mc += toMonthly(sub.cost, sub.billing);
+        });
+      }
+      empData.push([e.name, e.department, e.email, e.subs ? e.subs.length : 0, Math.round(mc)]);
+    });
+
+    // Sheet 3: Subscriptions
+    const subData = [['Tool Name', 'Category', 'Billing Cycle', 'Total Cost', 'End Date', 'Status', 'Users Assigned', 'Total Seats', 'Free Seats']];
+    appData.subs.forEach(sub => {
+      const sId = String(sub.id);
+      let uCount = appData.emps.filter(e => e.subs && e.subs.some(id => String(id) === sId)).length;
+      let free = Math.max(0, (sub.totalSeats || 0) - uCount);
+      subData.push([sub.name, sub.category, sub.billing, sub.cost, sub.end, getStatus(sub.end).label, uCount, sub.totalSeats || uCount, free]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws1 = XLSX.utils.aoa_to_sheet(assignData);
+    const ws2 = XLSX.utils.aoa_to_sheet(empData);
+    const ws3 = XLSX.utils.aoa_to_sheet(subData);
+
+    XLSX.utils.book_append_sheet(wb, ws1, "Assignments");
+    XLSX.utils.book_append_sheet(wb, ws2, "Employees");
+    XLSX.utils.book_append_sheet(wb, ws3, "Subscriptions");
+
+    XLSX.writeFile(wb, "Master_Data_Export.xlsx");
+  } catch (err) {
+    console.error('Master Export Error:', err);
+    alert('Failed to generate Excel file: ' + err.message);
+  }
+}
+
+function downloadImportTemplate() {
+  try {
+    if (typeof XLSX === 'undefined') {
+      alert('Excel library not loaded. Please wait a moment.');
+      return;
+    }
+    const data = [
+      ['Name', 'Department', 'Email'],
+      ['Deepak Kumar', 'Marketing', 'deepak.kumar@procentris.com'],
+      ['Arjun Nair', 'Engineering', 'arjun.nair@procentris.com']
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, "Template");
+    XLSX.writeFile(wb, "Employee_Import_Template.xlsx");
+  } catch (err) {
+    alert('Template download failed: ' + err.message);
+  }
 }
 
 // ---------- Tab Logic ----------

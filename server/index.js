@@ -5,6 +5,11 @@ const { PrismaClient } = pkg;
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import 'dotenv/config';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 const prisma = new PrismaClient();
@@ -253,6 +258,16 @@ app.post('/api/unassign', authenticateToken, async (req, res) => {
     console.error(error);
     res.status(500).json({ error: 'Failed to unassign' });
   }
+});
+
+// Serve Static Files (Frontend)
+const distPath = path.join(__dirname, '../dist');
+app.use(express.static(distPath));
+
+// Catch-all route to serve the frontend (for SPA routing)
+app.get('*', (req, res) => {
+  if (req.path.startsWith('/api')) return; // Don't intercept API calls
+  res.sendFile(path.join(distPath, 'index.html'));
 });
 
 app.listen(PORT, () => {
