@@ -182,6 +182,35 @@
   .alert-amber { background: var(--warn-bg); color: var(--warn-text); }
   .alert-green { background: var(--active-bg); color: var(--active-text); }
   .email-preview { font-family: monospace; font-size: 13px; background: var(--bg); padding: 16px; border-radius: 6px; border: 1px solid var(--border); white-space: pre-wrap; margin-top: 16px;}
+
+  /* Modal Popup Styling */
+  .modal {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+  .modal.active { display: flex; animation: fadeIn 0.3s ease; }
+  .modal-content {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    width: 100%;
+    max-width: 450px;
+    position: relative;
+  }
+  .renewal-highlight {
+    background: #fdf2f2;
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid #fecaca;
+    margin-top: 16px;
+  }
 </style>
 </head>
 <body>
@@ -210,6 +239,70 @@
     </form>
   </div>
 </div>
+
+  <div id="modal-edit-sub" class="modal">
+    <div class="modal-content">
+      <h3 class="mt-0" style="color: var(--primary);">Update / Renew Tool</h3>
+      <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">Update the details below. Changing the date will automatically reset renewal alerts.</p>
+      
+      <form id="editSubForm">
+        <input type="hidden" id="editSubId">
+        
+        <div class="form-group">
+          <label>Tool Name</label>
+          <input type="text" id="editSubName" required>
+        </div>
+
+        <div style="background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 16px;">
+          <div class="grid-2 gap-3">
+            <div class="form-group mb-0">
+              <label>Cost</label>
+              <input type="number" id="editSubCost" required step="0.01">
+            </div>
+            <div class="form-group mb-0">
+              <label>Billing</label>
+              <select id="editSubBilling">
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="biannual">Biannual</option>
+                <option value="annual">Annual</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2 gap-3 mt-3">
+            <div class="form-group mb-0">
+              <label>Category</label>
+              <select id="editSubCat">
+                <option value="Productivity">Productivity</option>
+                <option value="Communication">Communication</option>
+                <option value="Development">Development</option>
+                <option value="Design">Design</option>
+                <option value="Sales">Sales</option>
+                <option value="Infrastructure">Infrastructure</option>
+                <option value="Security">Security</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="form-group mb-0">
+              <label>Total Seats</label>
+              <input type="number" id="editSubSeats" required min="1">
+            </div>
+          </div>
+        </div>
+
+        <div class="renewal-highlight">
+          <label style="color: #991b1b; font-weight: 600;">Next Renewal Date (Renewal Date)</label>
+          <input type="date" id="editSubEnd" required style="border-color: #f87171; font-size: 15px; font-weight: 600;">
+          <p style="font-size: 11px; color: #b91c1c; margin-top: 4px;">System will stop current alerts as soon as you update this date.</p>
+        </div>
+
+        <div class="flex justify-end gap-2 mt-6">
+          <button type="button" class="btn" onclick="document.getElementById('modal-edit-sub').classList.remove('active')">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="padding-left: 24px; padding-right: 24px;">Save & Renew Tool</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
 <div class="container" id="appContainer" style="display: none;">
   <div class="flex justify-between items-center mb-4">
@@ -415,7 +508,19 @@
 
   <!-- Alerts Tab -->
   <div id="tab-alerts" class="tab-content">
+    <div class="card mb-6" style="margin-bottom:24px">
+      <h3 class="mt-0 font-medium">Notification Settings</h3>
+      <div class="flex items-end gap-4">
+        <div class="form-group mb-0" style="flex:1">
+          <label>ITS Recipient Email (Who gets the alerts?)</label>
+          <input type="email" id="settingsItsEmail" class="w-full">
+        </div>
+        <button class="btn btn-primary" onclick="saveEmailSettings()">Save Recipient</button>
+      </div>
+    </div>
+
     <div class="grid-2">
+
       <div class="card">
         <h3 class="mt-0 font-medium">Upcoming Renewals (Next 60 Days)</h3>
         <div id="alertsList"></div>
@@ -427,6 +532,12 @@
           <select id="emailSimSelect" onchange="generateEmailPreview()"></select>
         </div>
         <div class="email-preview" id="emailPreviewContent">Select a tool to preview email.</div>
+        <div class="mt-4" style="border-top: 1px solid var(--border); padding-top: 16px;">
+          <button class="btn btn-primary w-full" onclick="sendAlertToItsManual()">Send This Alert to ITS Now</button>
+          <button class="btn w-full mt-2" onclick="testSmtp()">Test SMTP Connection</button>
+        </div>
+      </div>
+
       </div>
     </div>
   </div>
@@ -643,19 +754,12 @@ function renderEmployees() {
   filtered.forEach(e => {
     let moCost = 0;
     let expTools = 0;
-    const ttRows = [];
-    
     e.subs.forEach(sId => {
       const sub = appData.subs.find(s => s.id === sId);
       if(!sub) return;
       const stat = getStatus(sub.end);
       if(!stat.isExp) moCost += toMonthly(sub.cost, sub.billing);
       else expTools++;
-      
-      ttRows.push(`<div class="tooltip-row">
-        <span class="${stat.isExp?'text-red':''}">${sub.name}</span>
-        <span class="badge ${stat.class}">${stat.label}</span>
-      </div>`);
     });
 
       const tags = e.subs.map(sId => {
@@ -727,7 +831,12 @@ function renderCatalog() {
           ${assignedCount ? `<div class="tooltip-content"><div class="tooltip-header">Assigned Users</div>${userRows.join('')}</div>` : ''}
         </div>
       </td>
-      <td><button class="btn btn-sm btn-danger" onclick="removeSub(${sub.id})">Delete</button></td>
+      <td>
+        <div class="flex gap-2">
+          <button class="btn btn-sm" onclick="openEditSubModal(${sub.id})" title="Edit / Renew">Edit</button>
+          <button class="btn btn-sm btn-danger" onclick="removeSub(${sub.id})">Delete</button>
+        </div>
+      </td>
     `;
     tbody.appendChild(tr);
   });
@@ -782,7 +891,10 @@ function renderAlerts() {
           <div style="font-weight:600; font-size:15px">${s.name} <span class="badge bg-slate-100 text-muted" style="background:#eee">${s.category}</span></div>
           <div style="font-size:13px; color:var(--text-muted); margin-top:4px">Renews: ${s.end} | ${fmtINR(toMonthly(s.cost, s.billing))}/mo | Users: ${users}</div>
         </div>
-        <div class="alert-days ${c}">${s.d}<div style="font-size:10px; font-weight:normal">Days</div></div>
+        <div class="flex items-center gap-2">
+          <button class="btn btn-sm btn-primary" onclick="sendAlertToIts('${s.id}')" title="Email ITS">Send Alert</button>
+          <div class="alert-days ${c}">${s.d}<div style="font-size:10px; font-weight:normal">Days</div></div>
+        </div>
       </div>
     `;
   });
@@ -954,6 +1066,51 @@ window.handleAddSub = async function(e) {
     alert('Subscription added.');
   } catch(err) { alert(err.message); }
 }
+
+window.openEditSubModal = function(id) {
+  const subId = String(id);
+  const sub = appData.subs.find(s => String(s.id) === subId);
+  if(!sub) {
+    console.error('Subscription not found:', id);
+    return;
+  }
+  
+  document.getElementById('editSubId').value = sub.id;
+  document.getElementById('editSubName').value = sub.name;
+  document.getElementById('editSubCat').value = sub.category;
+  document.getElementById('editSubSeats').value = sub.totalSeats;
+  document.getElementById('editSubCost').value = sub.cost;
+  document.getElementById('editSubBilling').value = sub.billing;
+  document.getElementById('editSubEnd').value = sub.end;
+  
+  const modal = document.getElementById('modal-edit-sub');
+  if (modal) modal.classList.add('active');
+}
+
+window.handleEditSub = async function(e) {
+  e.preventDefault();
+  const id = document.getElementById('editSubId').value;
+  const updatedSub = {
+    name: document.getElementById('editSubName').value.trim(),
+    category: document.getElementById('editSubCat').value,
+    cost: Number(document.getElementById('editSubCost').value),
+    totalSeats: Number(document.getElementById('editSubSeats').value),
+    billing: document.getElementById('editSubBilling').value,
+    end: document.getElementById('editSubEnd').value
+  };
+  try {
+    await apiFetch(`/subscriptions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updatedSub)
+    });
+    document.getElementById('modal-edit-sub').classList.remove('active');
+    await initData();
+    alert('Subscription updated / renewed.');
+  } catch(err) { alert(err.message); }
+}
+
+// Attach listener to edit form
+document.getElementById('editSubForm').addEventListener('submit', window.handleEditSub);
 
 window.handleAddEmp = async function(e) {
   e.preventDefault();
@@ -1183,6 +1340,54 @@ function downloadImportTemplate() {
   }
 }
 
+// ---------- Email Actions ----------
+async function sendAlertToIts(subId) {
+  if(!confirm('Send renewal alert email to ITS?')) return;
+  try {
+    const res = await apiFetch('/admin/send-renewal-alert', {
+      method: 'POST',
+      body: JSON.stringify({ subscriptionId: subId })
+    });
+    alert(res.message);
+  } catch(err) { alert(err.message); }
+}
+window.sendAlertToIts = sendAlertToIts;
+
+async function sendAlertToItsManual() {
+  const sel = document.getElementById('emailSimSelect');
+  if(!sel || !sel.value) return alert('Please select a tool first.');
+  sendAlertToIts(sel.value);
+}
+window.sendAlertToItsManual = sendAlertToItsManual;
+
+async function testSmtp() {
+  try {
+    const res = await apiFetch('/admin/test-email', { method: 'POST' });
+    alert(res.message);
+  } catch(err) { alert(err.message); }
+}
+window.testSmtp = testSmtp;
+
+async function loadEmailSettings() {
+  try {
+    const data = await apiFetch('/admin/settings');
+    document.getElementById('settingsItsEmail').value = data.itsEmail;
+  } catch(err) { console.error(err); }
+}
+
+async function saveEmailSettings() {
+  const itsEmail = document.getElementById('settingsItsEmail').value;
+  try {
+    const res = await apiFetch('/admin/settings', {
+      method: 'POST',
+      body: JSON.stringify({ itsEmail })
+    });
+    alert(res.message);
+  } catch(err) { alert(err.message); }
+}
+window.saveEmailSettings = saveEmailSettings;
+
+
 // ---------- Tab Logic ----------
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
@@ -1194,6 +1399,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.getElementById(targetId).classList.add('active');
 
     if(targetId === 'tab-costs') renderCharts();
+    if(targetId === 'tab-alerts') loadEmailSettings();
   });
 });
 

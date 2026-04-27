@@ -25,8 +25,8 @@ A high-performance, locally-hosted dashboard to manage your organization's SaaS 
 - 🏢 **Employee Management:** Track which tools are assigned to which team members.
 - 🛠️ **Subscription Catalog:** Centralized list of all software tools with billing cycles and costs.
 - 📅 **Renewal Alerts:** Automated alerts for subscriptions expiring in the next 60 days.
-- 📥 **Bulk Import:** Quickly add employees via CSV-formatted text.
-- 📤 **Data Export:** Export your data to CSV for external reporting.
+- 📥 **Bulk Import:** Quickly add employees via Excel or CSV files.
+- 📤 **Data Export:** Export your data to CSV or Master Excel (multi-sheet) format.
 
 ---
 

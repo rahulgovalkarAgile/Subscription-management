@@ -15,6 +15,7 @@ model User {
   email         String         @unique
   passwordHash  String
   name          String?
+  itsEmail      String?        @default("its@procentris.com")
   createdAt     DateTime       @default(now())
   employees     Employee[]
   subscriptions Subscription[]
@@ -40,6 +41,7 @@ model Subscription {
   totalSeats    Int            @default(1)
   billing       String
   end           String         // Format YYYY-MM-DD
+  lastAlertSent Int?           // Store the threshold (60, 30, 15, 7, 1)
   employees     EmployeeSubscription[]
 }
 
